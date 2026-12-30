@@ -1,5 +1,6 @@
 (function () {
   const canvas = document.getElementById('fireworksCanvas');
+  const hudEl = document.querySelector('.hud');
   const hintEl = document.getElementById('hint');
   const showToggleEl = document.getElementById('showToggle');
   const soundToggleEl = document.getElementById('soundToggle');
@@ -13,36 +14,68 @@
 
   let soundEnabled = true;
   let bloomEnabled = true;
-  let bgmEnabled = true;
   let bgmStarted = false;
   let showEnabled = false;
   let nextShowTimer = null;
 
-  // 5 套精美夜空背景预设
+  // 顶部栏自动隐藏控制：启动 3 秒自动隐藏，触摸顶部再次显现，3 秒无操作继续隐藏
+  let hudHideTimer = null;
+  let hudVisible = true;
+
+  function showHudTemporarily() {
+    if (!hudEl) return;
+    hudVisible = true;
+    hudEl.classList.remove('hud-hidden');
+    if (hudHideTimer) clearTimeout(hudHideTimer);
+    hudHideTimer = setTimeout(function () {
+      hudVisible = false;
+      hudEl.classList.add('hud-hidden');
+    }, 3000);
+  }
+  showHudTemporarily();
+
+  // 5 套精美夜空背景预设（每套对应专属地面剪影）
   const SKY_THEMES = [
-    { id: 0, label: '深邃蓝' },
-    { id: 1, label: '极光翠' },
-    { id: 2, label: '星云紫' },
-    { id: 3, label: '暮色金' },
-    { id: 4, label: '静谧黑' }
+    { id: 0, label: '深邃蓝' }, // 城市剪影
+    { id: 1, label: '极光翠' }, // 雪山松林
+    { id: 2, label: '星云紫' }, // 奇幻城堡
+    { id: 3, label: '暮色金' }, // 飞檐亭台
+    { id: 4, label: '静谧黑' }  // 海面灯塔
   ];
   let skyThemeIdx = 0;
 
-  // 节日氛围背景音乐（bgm_festive.mp3，首次交互后自动柔和循环播放）
-  const bgmAudio = new Audio('audio/bgm_festive.mp3');
+  // 4 首氛围背景音乐 + 关闭
+  const BGM_TRACKS = [
+    { label: '节庆', src: 'audio/bgm_festive.mp3',  vol: 0.26 },
+    { label: '星夜', src: 'audio/bgm_symphony.mp3', vol: 0.24 },
+    { label: '八音', src: 'audio/bgm_musicbox.mp3', vol: 0.28 },
+    { label: '爵士', src: 'audio/bgm_jazz.mp3',     vol: 0.22 },
+    { label: '关',   src: null,                     vol: 0.0 }
+  ];
+  let bgmIdx = 0;
+  let bgmAudio = new Audio(BGM_TRACKS[0].src);
   bgmAudio.loop = true;
   bgmAudio.preload = 'auto';
-  bgmAudio.volume = 0.26;
+  bgmAudio.volume = BGM_TRACKS[0].vol;
 
   function syncBgmPlayback() {
-    if (bgmEnabled) {
-      bgmAudio.play().then(function () {
-        bgmStarted = true;
-      }).catch(function () {});
-    } else {
+    const track = BGM_TRACKS[bgmIdx];
+    if (!track.src) {
       bgmAudio.pause();
+      return;
     }
+    if (bgmAudio.getAttribute('data-src') !== track.src) {
+      bgmAudio.pause();
+      bgmAudio.src = track.src;
+      bgmAudio.setAttribute('data-src', track.src);
+      bgmAudio.currentTime = 0;
+    }
+    bgmAudio.volume = track.vol;
+    bgmAudio.play().then(function () {
+      bgmStarted = true;
+    }).catch(function () {});
   }
+  bgmAudio.setAttribute('data-src', BGM_TRACKS[0].src);
   let audioCtx = null;
   let masterCompressor = null;
   let launchedCount = 0;
@@ -566,6 +599,8 @@
   const smokePuffs = [];
   const skyLights = [];
   const pendingAcoustics = [];
+  const ambientMeteors = [];
+  let nextAmbientMeteorSec = 2.6 + Math.random() * 2.5;
 
   let shakeTrauma = 0;
   let shakeTime = 0;
@@ -1837,6 +1872,13 @@
     pushVertex(x1, y1, 0, 0, r, g, b, 2);
   }
 
+  function pushTriangle(x1, y1, x2, y2, x3, y3, r, g, b) {
+    ensureGeomCapacity(3 * 8);
+    pushVertex(x1, y1, 0, 0, r, g, b, 2);
+    pushVertex(x2, y2, 0, 0, r, g, b, 2);
+    pushVertex(x3, y3, 0, 0, r, g, b, 2);
+  }
+
   // HDR 与多级 Bloom FBO 管理
   let hdrTarget = null;
   let bloomDownTargets = [];
@@ -1913,7 +1955,7 @@
   // ============================================================================
   function launchFirework(x, y) {
     ensureAudio();
-    if (!bgmStarted && bgmEnabled) {
+    if (!bgmStarted && BGM_TRACKS[bgmIdx].src) {
       syncBgmPlayback();
     }
     rockets.push(new Rocket(x, y));
@@ -1943,11 +1985,15 @@
     }, delayMs);
   }
 
-  // 同时兼容手机多点触控与桌面端鼠标左键点击
+  // 同时兼容手机多点触控与桌面端鼠标左键点击（触摸顶部区域唤出菜单栏）
   if (window.PointerEvent) {
     canvas.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
+      if (e.clientY <= 120) {
+        showHudTemporarily();
+        return;
+      }
       launchFirework(e.clientX, e.clientY);
     }, { passive: false });
   } else {
@@ -1955,42 +2001,55 @@
       e.preventDefault();
       for (let i = 0; i < e.changedTouches.length; i++) {
         const t = e.changedTouches[i];
+        if (t.clientY <= 120) {
+          showHudTemporarily();
+          continue;
+        }
         launchFirework(t.clientX, t.clientY);
       }
     }, { passive: false });
     canvas.addEventListener('mousedown', function (e) {
       if (e.button !== 0) return;
+      if (e.clientY <= 120) {
+        showHudTemporarily();
+        return;
+      }
       launchFirework(e.clientX, e.clientY);
     });
   }
 
   soundToggleEl.addEventListener('click', function (e) {
     e.stopPropagation();
+    showHudTemporarily();
     soundEnabled = !soundEnabled;
     soundToggleEl.textContent = soundEnabled ? '🔊 音效: 开' : '🔇 音效: 关';
   });
 
   bloomToggleEl.addEventListener('click', function (e) {
     e.stopPropagation();
+    showHudTemporarily();
     bloomEnabled = !bloomEnabled;
     bloomToggleEl.textContent = bloomEnabled ? '✨ 泛光: 开' : '✨ 泛光: 关';
   });
 
   skyToggleEl.addEventListener('click', function (e) {
     e.stopPropagation();
+    showHudTemporarily();
     skyThemeIdx = (skyThemeIdx + 1) % SKY_THEMES.length;
     skyToggleEl.textContent = `🌌 天空: ${SKY_THEMES[skyThemeIdx].label}`;
   });
 
   bgmToggleEl.addEventListener('click', function (e) {
     e.stopPropagation();
-    bgmEnabled = !bgmEnabled;
-    bgmToggleEl.textContent = bgmEnabled ? '🎵 音乐: 开' : '🎵 音乐: 关';
+    showHudTemporarily();
+    bgmIdx = (bgmIdx + 1) % BGM_TRACKS.length;
+    bgmToggleEl.textContent = `🎵 音乐: ${BGM_TRACKS[bgmIdx].label}`;
     syncBgmPlayback();
   });
 
   showToggleEl.addEventListener('click', function (e) {
     e.stopPropagation();
+    showHudTemporarily();
     showEnabled = !showEnabled;
     showToggleEl.textContent = showEnabled ? '🎆 表演: 开' : '🎆 表演: 关';
     showToggleEl.classList.toggle('active', showEnabled);
@@ -2086,6 +2145,37 @@
       skyLights[i].intensity -= skyLights[i].decay * dt;
       if (skyLights[i].intensity <= 0.01) {
         skyLights.splice(i, 1);
+      }
+    }
+
+    // 7. 无操作时随机在夜空划过流星
+    nextAmbientMeteorSec -= dt;
+    if (nextAmbientMeteorSec <= 0) {
+      const fromLeft = Math.random() < 0.55;
+      const startX = fromLeft ? width * (0.05 + Math.random() * 0.55) : width * (0.4 + Math.random() * 0.55);
+      const startY = height * (0.04 + Math.random() * 0.26);
+      const speed = 340 + Math.random() * 220;
+      const angle = fromLeft ? (0.34 + Math.random() * 0.28) : (Math.PI - 0.34 - Math.random() * 0.28);
+      ambientMeteors.push({
+        x: startX,
+        y: startY,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        age: 0,
+        maxAge: 0.72 + Math.random() * 0.55,
+        tailLen: 78 + Math.random() * 68,
+        hue: Math.random() < 0.75 ? [0.82, 0.90, 1.0] : [1.0, 0.88, 0.68]
+      });
+      nextAmbientMeteorSec = 2.6 + Math.random() * 3.8;
+    }
+
+    for (let i = ambientMeteors.length - 1; i >= 0; i--) {
+      const m = ambientMeteors[i];
+      m.age += dt;
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      if (m.age >= m.maxAge) {
+        ambientMeteors.splice(i, 1);
       }
     }
   }
@@ -2209,8 +2299,26 @@
       }
     }
 
-    // 1D. HDR 加法发光：升空淡轨迹 + 过去 0.17~0.46 秒运动拖尾 + 峰值 16.0 发光核心
+    // 1D. HDR 加法发光：自然流星 + 升空淡轨迹 + 过去 0.17~0.46 秒运动拖尾 + 峰值 16.0 发光核心
     geomFloatCount = 0;
+
+    // 静谧夜空中随机划过的流星
+    for (let i = 0; i < ambientMeteors.length; i++) {
+      const m = ambientMeteors[i];
+      const p = m.age / m.maxAge;
+      const env = Math.sin(Math.min(1, p) * Math.PI);
+      const spd = Math.hypot(m.vx, m.vy) || 1;
+      const tx = m.x - (m.vx / spd) * m.tailLen * (0.6 + 0.4 * env);
+      const ty = m.y - (m.vy / spd) * m.tailLen * (0.6 + 0.4 * env);
+      const bright = env * 2.1;
+      pushQuadSegment(
+        tx, ty, 0.5,
+        0, 0, 0,
+        m.x, m.y, 1.85,
+        m.hue[0] * bright, m.hue[1] * bright, m.hue[2] * bright
+      );
+      pushSprite(m.x, m.y, 4.2 * (0.7 + 0.3 * env), m.hue[0] * bright * 1.4, m.hue[1] * bright * 1.4, m.hue[2] * bright * 1.4);
+    }
 
     // 极淡升空引线轨迹
     for (let i = 0; i < rockets.length; i++) {
@@ -2298,42 +2406,134 @@
       gl.drawArrays(gl.TRIANGLES, 0, geomFloatCount / 8);
     }
 
-    // 1E. 城市剪影（在 Bloom 前写入 HDR 缓冲，使天际强泛光能自然包裹楼宇边缘！）
+    // 1E. 随天空主题切换的专属前景剪影（在 Bloom 前写入 HDR 缓冲，使天际强泛光自然包裹边缘！）
     geomFloatCount = 0;
-    // 地平线基座
-    pushRect(-20, height - 12, width + 40, 24, 0.002, 0.004, 0.010);
+    const themeId = SKY_THEMES[skyThemeIdx].id;
+    pushRect(-20, height - 10, width + 40, 24, 0.002, 0.004, 0.010);
 
-    for (let i = 0; i < cityBuildings.length; i++) {
-      const b = cityBuildings[i];
-      const by = height - b.h;
-      // 远景建筑略带深蓝夜雾，近景建筑呈纯正深邃剪影
-      const sr = b.layer === 0 ? 0.005 : 0.002;
-      const sg = b.layer === 0 ? 0.011 : 0.004;
-      const sb = b.layer === 0 ? 0.028 : 0.011;
-
-      pushRect(b.x, by, b.w, b.h + 10, sr, sg, sb);
-      if (b.hasStep) {
-        const sx = b.x + (b.w - b.stepW) * 0.5;
-        pushRect(sx, by - b.stepH, b.stepW, b.stepH + 2, sr, sg, sb);
+    if (themeId === 1) {
+      // 极光翠：层叠雪山峰峦 + 针叶松林剪影
+      const peaks = 7;
+      for (let i = 0; i < peaks; i++) {
+        const px = (i / (peaks - 1)) * width;
+        const pw = width * (0.28 + (i % 3) * 0.08);
+        const ph = height * (0.095 + ((i * 37) % 11) * 0.008);
+        pushTriangle(px - pw * 0.65, height, px, height - ph, px + pw * 0.65, height, 0.003, 0.010, 0.022);
       }
-      if (b.hasSpire) {
-        const topY = b.hasStep ? by - b.stepH : by;
-        pushRect(b.x + b.w * 0.5 - 1.1, topY - b.spireH, 2.2, b.spireH + 2, sr, sg, sb);
+      const treeStep = Math.max(20, width / 38);
+      for (let tx = -10; tx < width + 20; tx += treeStep) {
+        const seed = Math.abs(Math.sin(tx * 0.13));
+        const th = height * (0.032 + seed * 0.038);
+        const tw = 11 + seed * 9;
+        pushTriangle(tx - tw, height, tx, height - th, tx + tw, height, 0.001, 0.006, 0.012);
+        pushTriangle(tx - tw * 0.72, height - th * 0.35, tx, height - th * 1.18, tx + tw * 0.72, height - th * 0.35, 0.001, 0.006, 0.012);
       }
+      // 山脚小屋暖黄灯光
+      pushRect(width * 0.22, height - 20, 4, 4, 0.75, 0.52, 0.22);
+      pushRect(width * 0.74, height - 18, 4, 4, 0.75, 0.52, 0.22);
+    } else if (themeId === 2) {
+      // 星云紫：远山起伏 + 奇幻尖顶城堡剪影
+      for (let i = 0; i < 6; i++) {
+        const hx = (i / 5) * width;
+        const hw = width * 0.34;
+        const hh = height * (0.055 + ((i * 19) % 5) * 0.01);
+        pushTriangle(hx - hw, height, hx, height - hh, hx + hw, height, 0.008, 0.003, 0.020);
+      }
+      const ccx = width * 0.5;
+      const baseH = height * 0.085;
+      const cw = Math.min(260, width * 0.42);
+      // 主城墙与中央主塔
+      pushRect(ccx - cw * 0.5, height - baseH, cw, baseH + 10, 0.004, 0.002, 0.012);
+      pushRect(ccx - cw * 0.14, height - baseH * 1.95, cw * 0.28, baseH * 1.15, 0.004, 0.002, 0.012);
+      pushTriangle(ccx - cw * 0.18, height - baseH * 1.95, ccx, height - baseH * 2.65, ccx + cw * 0.18, height - baseH * 1.95, 0.004, 0.002, 0.012);
+      // 左右对称尖塔
+      const towerOffsets = [-0.42, -0.26, 0.26, 0.42];
+      for (let t = 0; t < towerOffsets.length; t++) {
+        const tx = ccx + cw * towerOffsets[t];
+        const th = baseH * (t === 0 || t === 3 ? 1.45 : 1.72);
+        const tw = cw * 0.075;
+        pushRect(tx - tw, height - th, tw * 2, th + 10, 0.004, 0.002, 0.012);
+        pushTriangle(tx - tw * 1.35, height - th, tx, height - th - baseH * 0.52, tx + tw * 1.35, height - th, 0.004, 0.002, 0.012);
+        pushRect(tx - 2, height - th + 14, 4, 6, 0.88, 0.62, 0.28);
+      }
+      // 主塔暖光拱窗
+      pushRect(ccx - 3, height - baseH * 1.65, 6, 9, 0.92, 0.68, 0.30);
+      pushRect(ccx - 12, height - baseH * 0.72, 5, 8, 0.78, 0.55, 0.25);
+      pushRect(ccx + 7, height - baseH * 0.72, 5, 8, 0.78, 0.55, 0.25);
+    } else if (themeId === 3) {
+      // 暮色金：烟波丘陵 + 东方飞檐亭台楼阁剪影
+      for (let i = 0; i < 6; i++) {
+        const hx = (i / 5) * width;
+        const hw = width * 0.36;
+        const hh = height * (0.048 + ((i * 23) % 5) * 0.011);
+        pushTriangle(hx - hw, height, hx, height - hh, hx + hw, height, 0.016, 0.008, 0.006);
+      }
+      const pagPositions = [width * 0.24, width * 0.76];
+      for (let p = 0; p < pagPositions.length; p++) {
+        const px = pagPositions[p];
+        const tiers = p === 0 ? 3 : 2;
+        const baseW = p === 0 ? 52 : 68;
+        let curY = height - 10;
+        for (let tr = 0; tr < tiers; tr++) {
+          const tw = baseW * Math.pow(0.76, tr);
+          const th = 22 - tr * 3;
+          // 阁身
+          pushRect(px - tw * 0.42, curY - th, tw * 0.84, th + 2, 0.008, 0.004, 0.004);
+          // 暖红灯笼微光
+          pushRect(px - 2, curY - th * 0.55, 4, 5, 0.95, 0.45, 0.14);
+          // 飞檐屋顶
+          pushTriangle(px - tw * 0.78, curY - th + 3, px, curY - th - 11, px + tw * 0.78, curY - th + 3, 0.008, 0.004, 0.004);
+          curY -= th + 7;
+        }
+        // 宝顶
+        pushRect(px - 1.2, curY - 12, 2.4, 14, 0.008, 0.004, 0.004);
+      }
+    } else if (themeId === 4) {
+      // 静谧黑：平静海平面 + 礁石岬角 + 微光灯塔剪影
+      pushRect(-20, height - 26, width + 40, 32, 0.0005, 0.001, 0.003);
+      const lx = width * 0.76;
+      // 礁石岛
+      pushTriangle(lx - 78, height, lx - 12, height - 42, lx + 82, height, 0.001, 0.001, 0.002);
+      // 灯塔塔身
+      pushRect(lx - 8, height - 112, 16, 78, 0.002, 0.002, 0.004);
+      pushTriangle(lx - 13, height - 112, lx, height - 128, lx + 13, height - 112, 0.002, 0.002, 0.004);
+      // 柔和琥珀灯塔航标光
+      pushRect(lx - 5, height - 114, 10, 7, 1.35, 0.98, 0.48);
+      // 海面轻微倒影光点
+      pushRect(lx - 4, height - 18, 8, 2, 0.45, 0.34, 0.16);
+      pushRect(lx - 7, height - 11, 14, 2, 0.28, 0.20, 0.10);
+    } else {
+      // 深邃蓝（默认）：经典城市高楼天际线剪影
+      for (let i = 0; i < cityBuildings.length; i++) {
+        const b = cityBuildings[i];
+        const by = height - b.h;
+        const sr = b.layer === 0 ? 0.005 : 0.002;
+        const sg = b.layer === 0 ? 0.011 : 0.004;
+        const sb = b.layer === 0 ? 0.028 : 0.011;
 
-      // 少量微弱暖色窗光
-      for (let w = 0; w < b.windows.length; w++) {
-        const win = b.windows[w];
-        const lum = b.layer === 1 ? 0.42 : 0.20;
-        pushRect(
-          win.wx,
-          win.wy,
-          win.ww,
-          win.wh,
-          lum * (1.0 + win.warmth * 0.2),
-          lum * (0.72 + win.warmth * 0.15),
-          lum * 0.35
-        );
+        pushRect(b.x, by, b.w, b.h + 10, sr, sg, sb);
+        if (b.hasStep) {
+          const sx = b.x + (b.w - b.stepW) * 0.5;
+          pushRect(sx, by - b.stepH, b.stepW, b.stepH + 2, sr, sg, sb);
+        }
+        if (b.hasSpire) {
+          const topY = b.hasStep ? by - b.stepH : by;
+          pushRect(b.x + b.w * 0.5 - 1.1, topY - b.spireH, 2.2, b.spireH + 2, sr, sg, sb);
+        }
+
+        for (let w = 0; w < b.windows.length; w++) {
+          const win = b.windows[w];
+          const lum = b.layer === 1 ? 0.42 : 0.20;
+          pushRect(
+            win.wx,
+            win.wy,
+            win.ww,
+            win.wh,
+            lum * (1.0 + win.warmth * 0.2),
+            lum * (0.72 + win.warmth * 0.15),
+            lum * 0.35
+          );
+        }
       }
     }
 

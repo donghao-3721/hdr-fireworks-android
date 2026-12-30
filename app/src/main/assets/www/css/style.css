@@ -40,6 +40,18 @@ body {
   gap: 8px;
   pointer-events: none;
   z-index: 10;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.hud.hud-hidden {
+  opacity: 0;
+  transform: translateY(-18px);
+}
+
+.hud.hud-hidden .ctrl-btn {
+  pointer-events: none;
 }
 
 .pill {
