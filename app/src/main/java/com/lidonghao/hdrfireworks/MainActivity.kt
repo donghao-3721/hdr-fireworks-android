@@ -22,10 +22,13 @@ import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import androidx.webkit.WebViewAssetLoader
 
+import kotlin.system.exitProcess
+
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private var vibrator: Vibrator? = null
+    private var isExiting = false
 
     inner class AndroidBridge {
         @JavascriptInterface
@@ -126,8 +129,44 @@ class MainActivity : AppCompatActivity() {
         if (hasFocus) enterImmersiveMode()
     }
 
+    private fun exitCompletely() {
+        if (isExiting) return
+        isExiting = true
+        try {
+            webView.onPause()
+            webView.pauseTimers()
+            webView.loadUrl("about:blank")
+            webView.destroy()
+        } catch (_: Exception) {
+        }
+        try {
+            finishAndRemoveTask()
+        } catch (_: Exception) {
+            finish()
+        }
+        exitProcess(0)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        exitCompletely()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 退出或切到后台时立即彻底关闭进程，避免后台继续运行或播放声音
+        if (!isChangingConfigurations) {
+            exitCompletely()
+        }
+    }
+
     override fun onDestroy() {
-        webView.destroy()
+        if (!isExiting) {
+            try {
+                webView.destroy()
+            } catch (_: Exception) {
+            }
+        }
         super.onDestroy()
     }
 }
