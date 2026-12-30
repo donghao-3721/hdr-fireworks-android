@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#020617" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>HDR 物理烟花 - 互动小游戏</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <canvas id="fireworksCanvas"></canvas>
+
+  <div class="hud">
+    <div class="hud-left">
+      <div class="pill counter" id="counter">🎆 0</div>
+      <div class="pill telemetry" id="telemetry">等待发射 · 物理阻力 + HDR 16x + 泛光 + 声速延迟</div>
+    </div>
+    <div class="hud-right">
+      <button class="pill ctrl-btn" id="bloomToggle" type="button" title="切换 HDR 泛光 (Bloom)">✨ 泛光: 开</button>
+      <button class="pill ctrl-btn" id="soundToggle" type="button" title="切换雷鸣音效">🔊 音效: 开</button>
+    </div>
+  </div>
+
+  <div class="hint" id="hint">点击屏幕，发射 HDR 物理烟花</div>
+
+  <script src="js/fireworks.js"></script>
+</body>
+</html>
