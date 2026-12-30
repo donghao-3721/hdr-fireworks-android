@@ -5,6 +5,8 @@
   const hintEl = document.getElementById('hint');
   const soundToggleEl = document.getElementById('soundToggle');
   const bloomToggleEl = document.getElementById('bloomToggle');
+  const skyToggleEl = document.getElementById('skyToggle');
+  const bgmToggleEl = document.getElementById('bgmToggle');
 
   let width = window.innerWidth;
   let height = window.innerHeight;
@@ -12,6 +14,34 @@
 
   let soundEnabled = true;
   let bloomEnabled = true;
+  let bgmEnabled = true;
+  let bgmStarted = false;
+
+  // 5 套精美夜空背景预设
+  const SKY_THEMES = [
+    { id: 0, label: '深邃蓝' },
+    { id: 1, label: '极光翠' },
+    { id: 2, label: '星云紫' },
+    { id: 3, label: '暮色金' },
+    { id: 4, label: '静谧黑' }
+  ];
+  let skyThemeIdx = 0;
+
+  // 节日氛围背景音乐（bgm_festive.mp3，首次交互后自动柔和循环播放）
+  const bgmAudio = new Audio('audio/bgm_festive.mp3');
+  bgmAudio.loop = true;
+  bgmAudio.preload = 'auto';
+  bgmAudio.volume = 0.26;
+
+  function syncBgmPlayback() {
+    if (bgmEnabled) {
+      bgmAudio.play().then(function () {
+        bgmStarted = true;
+      }).catch(function () {});
+    } else {
+      bgmAudio.pause();
+    }
+  }
   let audioCtx = null;
   let masterCompressor = null;
   let launchedCount = 0;
@@ -746,6 +776,7 @@
       if (Math.random() < 0.22) {
         scheduleAcousticWave(this.distMeters, 'Crossette 分裂', '', true);
       }
+      triggerVibration(22, 85);
 
       for (let i = 0; i < dirs.length; i++) {
         const dx = dirs[i][0] * ca - dirs[i][1] * sa;
@@ -787,6 +818,7 @@
       if (Math.random() < 0.25) {
         scheduleAcousticWave(this.distMeters, '二次子爆', '', true);
       }
+      triggerVibration(18, 70);
 
       for (let i = 0; i < subCount; i++) {
         const theta = Math.random() * Math.PI * 2;
@@ -1086,6 +1118,9 @@
     });
 
     spawnSmokeCloud(cx, cy, chem.primary);
+    // 烟花爆开瞬间立即触发手机震动（按距离调节震动时长与强度）
+    const instantVibeScale = Math.max(0.45, Math.min(1.0, 260 / Math.max(160, distMeters)));
+    triggerVibration(55 + 75 * instantVibeScale, 125 + 115 * instantVibeScale);
     scheduleAcousticWave(distMeters, shellMeta.label, chem.label, false);
 
     const ga = Math.PI * (3 - Math.sqrt(5));
@@ -1348,26 +1383,74 @@
     gl_Position = vec4(a_pos, 0.0, 1.0);
   }`;
 
-  // Pass 1: 深邃夜空 + 动态烟花染色（Atmosphere Sky Dyeing）
+  // Pass 1: 多主题深邃夜空 + 动态极光/星云 + 烟花实时染色（Atmosphere Sky Dyeing）
   const SKY_FS = `#version 300 es
   precision highp float;
   in vec2 v_uv;
   out vec4 fragColor;
 
   uniform vec2 u_res;
+  uniform float u_time;
+  uniform int u_skyTheme;
   uniform int u_lightCount;
   uniform vec4 u_lights[16];      // (x_px, y_px, intensity, radius_px)
   uniform vec3 u_lightColors[16]; // linear HDR rgb
 
   void main() {
-    // v_uv.y: 1.0 顶部天顶 -> 0.0 底部地平线
+    // h: 0.0 顶部天顶 -> 1.0 底部地平线
     float h = 1.0 - v_uv.y;
-    vec3 zenith  = vec3(0.004, 0.011, 0.042);
-    vec3 midSky  = vec3(0.009, 0.026, 0.082);
-    vec3 horizon = vec3(0.020, 0.052, 0.138);
+    vec3 sky;
 
-    vec3 sky = mix(zenith, midSky, smoothstep(0.0, 0.62, h));
-    sky = mix(sky, horizon, smoothstep(0.55, 1.0, h));
+    if (u_skyTheme == 1) {
+      // 极光翠幕：靛蓝夜空 + 缓慢飘动的翡翠/天青极光缎带
+      vec3 zenith  = vec3(0.003, 0.010, 0.032);
+      vec3 midSky  = vec3(0.006, 0.025, 0.058);
+      vec3 horizon = vec3(0.010, 0.052, 0.075);
+      sky = mix(zenith, midSky, smoothstep(0.0, 0.65, h));
+      sky = mix(sky, horizon, smoothstep(0.55, 1.0, h));
+
+      float wave1 = sin(v_uv.x * 4.5 + u_time * 0.24 + h * 2.2) * 0.08
+                  + sin(v_uv.x * 9.2 - u_time * 0.16) * 0.035;
+      float band1 = exp(-pow((h - 0.34 - wave1) * 5.2, 2.0));
+      float wave2 = cos(v_uv.x * 3.8 - u_time * 0.19 + h * 1.8) * 0.07;
+      float band2 = exp(-pow((h - 0.48 - wave2) * 6.0, 2.0));
+      float shimmer = 0.72 + 0.28 * sin(v_uv.x * 16.0 + u_time * 0.55);
+
+      sky += vec3(0.018, 0.165, 0.125) * band1 * shimmer;
+      sky += vec3(0.032, 0.075, 0.195) * band2 * (1.0 - 0.3 * shimmer);
+    } else if (u_skyTheme == 2) {
+      // 星云紫境：深邃紫靛夜幕 + 柔美洋红/靛蓝星云
+      vec3 zenith  = vec3(0.011, 0.004, 0.032);
+      vec3 midSky  = vec3(0.032, 0.012, 0.068);
+      vec3 horizon = vec3(0.058, 0.022, 0.095);
+      sky = mix(zenith, midSky, smoothstep(0.0, 0.60, h));
+      sky = mix(sky, horizon, smoothstep(0.55, 1.0, h));
+
+      float diag = (v_uv.x * 0.8 + v_uv.y * 0.6 - 0.72);
+      float nebula1 = exp(-diag * diag * 7.5) * (0.65 + 0.35 * sin(v_uv.x * 5.5 + u_time * 0.10));
+      float nebula2 = exp(-pow((v_uv.x - 0.28) * 2.4, 2.0) - pow((h - 0.36) * 3.2, 2.0));
+      sky += vec3(0.11, 0.022, 0.145) * nebula1 * 0.62;
+      sky += vec3(0.028, 0.045, 0.15) * nebula2 * 0.55;
+    } else if (u_skyTheme == 3) {
+      // 暮色金霞：午夜蓝天顶过渡到温暖琥珀粉金地平线
+      vec3 zenith  = vec3(0.006, 0.012, 0.044);
+      vec3 midSky  = vec3(0.036, 0.022, 0.066);
+      vec3 sunset  = vec3(0.185, 0.062, 0.042);
+      vec3 horizon = vec3(0.28,  0.105, 0.038);
+      sky = mix(zenith, midSky, smoothstep(0.0, 0.55, h));
+      sky = mix(sky, sunset, smoothstep(0.48, 0.86, h));
+      sky = mix(sky, horizon, smoothstep(0.80, 1.0, h));
+    } else if (u_skyTheme == 4) {
+      // 静谧纯黑：高对比度纯黑夜空，让烟花色彩最纯粹突出
+      sky = vec3(0.0005, 0.0006, 0.0012);
+    } else {
+      // 深邃蓝夜（默认）
+      vec3 zenith  = vec3(0.004, 0.011, 0.042);
+      vec3 midSky  = vec3(0.009, 0.026, 0.082);
+      vec3 horizon = vec3(0.020, 0.052, 0.138);
+      sky = mix(zenith, midSky, smoothstep(0.0, 0.62, h));
+      sky = mix(sky, horizon, smoothstep(0.55, 1.0, h));
+    }
 
     // 夜空与地平线薄雾被烟花实时染色
     vec2 fragPx = vec2(v_uv.x * u_res.x, (1.0 - v_uv.y) * u_res.y);
@@ -1830,6 +1913,9 @@
   // ============================================================================
   function launchFirework(x, y) {
     ensureAudio();
+    if (!bgmStarted && bgmEnabled) {
+      syncBgmPlayback();
+    }
     rockets.push(new Rocket(x, y));
     launchedCount += 1;
     counterEl.textContent = `🎆 ${launchedCount}`;
@@ -1871,6 +1957,19 @@
     bloomToggleEl.textContent = bloomEnabled ? '✨ 泛光: 开' : '✨ 泛光: 关';
   });
 
+  skyToggleEl.addEventListener('click', function (e) {
+    e.stopPropagation();
+    skyThemeIdx = (skyThemeIdx + 1) % SKY_THEMES.length;
+    skyToggleEl.textContent = `🌌 天空: ${SKY_THEMES[skyThemeIdx].label}`;
+  });
+
+  bgmToggleEl.addEventListener('click', function (e) {
+    e.stopPropagation();
+    bgmEnabled = !bgmEnabled;
+    bgmToggleEl.textContent = bgmEnabled ? '🎵 音乐: 开' : '🎵 音乐: 关';
+    syncBgmPlayback();
+  });
+
   // ============================================================================
   // 主物理与 GPU 渲染循环
   // ============================================================================
@@ -1889,12 +1988,8 @@
         if (ev.isSubEmitter) {
           playSubEmitterRumbling(ev.distMeters);
           addCameraShake(0.05);
-          triggerVibration(26, 85);
         } else {
           playThunderSound(ev.distMeters, 1.0);
-          // 按距离映射震动时长与强度：越近震感越明显，越远越柔和
-          const vibeScale = Math.max(0.45, Math.min(1.0, 260 / Math.max(160, ev.distMeters)));
-          triggerVibration(65 + 75 * vibeScale, 120 + 115 * vibeScale);
           // 约 42% 概率在爆炸声响起后随机伴随一阵轻柔的人群欢呼与掌声
           if (Math.random() < 0.42) {
             playCrowdCheer();
@@ -2006,9 +2101,11 @@
     gl.viewport(0, 0, hdrTarget.w, hdrTarget.h);
     gl.disable(gl.BLEND);
 
-    // 1A. 深邃蓝夜空 + 烟花实时染色
+    // 1A. 多主题夜空 + 动态极光/星云 + 烟花实时染色
     gl.useProgram(skyProg);
     gl.uniform2f(gl.getUniformLocation(skyProg, 'u_res'), width, height);
+    gl.uniform1f(gl.getUniformLocation(skyProg, 'u_time'), nowSec);
+    gl.uniform1i(gl.getUniformLocation(skyProg, 'u_skyTheme'), SKY_THEMES[skyThemeIdx].id);
     gl.uniform1i(gl.getUniformLocation(skyProg, 'u_lightCount'), lightCount);
     if (lightCount > 0) {
       gl.uniform4fv(gl.getUniformLocation(skyProg, 'u_lights'), lightVec4);

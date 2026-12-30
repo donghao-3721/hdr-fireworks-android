@@ -110,12 +110,17 @@ body {
 
   .hud-left,
   .hud-right {
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .hud-right {
+    flex-wrap: wrap;
   }
 
   .pill {
-    font-size: 12px;
-    padding: 5px 11px;
+    font-size: 11.5px;
+    padding: 5px 10px;
   }
 
   .telemetry {
