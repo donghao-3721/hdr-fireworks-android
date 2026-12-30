@@ -1,8 +1,7 @@
 (function () {
   const canvas = document.getElementById('fireworksCanvas');
-  const counterEl = document.getElementById('counter');
-  const telemetryEl = document.getElementById('telemetry');
   const hintEl = document.getElementById('hint');
+  const showToggleEl = document.getElementById('showToggle');
   const soundToggleEl = document.getElementById('soundToggle');
   const bloomToggleEl = document.getElementById('bloomToggle');
   const skyToggleEl = document.getElementById('skyToggle');
@@ -16,6 +15,8 @@
   let bloomEnabled = true;
   let bgmEnabled = true;
   let bgmStarted = false;
+  let showEnabled = false;
+  let nextShowTimer = null;
 
   // 5 套精美夜空背景预设
   const SKY_THEMES = [
@@ -604,8 +605,7 @@
     });
 
     if (!isSubEmitter) {
-      telemetryEl.textContent =
-        `${chemLabel} · ${shellLabel} | 光：瞬间到达 · 声波传播中 ${delaySec.toFixed(2)}s (≈${distMeters}m)`;
+      // 保留声波调度队列，已移除顶部文字状态栏
     }
   }
 
@@ -1342,7 +1342,7 @@
   });
 
   if (!gl) {
-    telemetryEl.textContent = '当前浏览器不支持 WebGL2';
+    if (hintEl) hintEl.textContent = '当前设备不支持 WebGL2';
     return;
   }
 
@@ -1918,10 +1918,29 @@
     }
     rockets.push(new Rocket(x, y));
     launchedCount += 1;
-    counterEl.textContent = `🎆 ${launchedCount}`;
-    if (!hintEl.classList.contains('hidden')) {
+    if (hintEl && !hintEl.classList.contains('hidden')) {
       hintEl.classList.add('hidden');
     }
+  }
+
+  // 自动随机烟花表演模式（有单发、双响和三连齐射的节奏变化）
+  function scheduleNextShowLaunch() {
+    if (!showEnabled) return;
+    const delayMs = 680 + Math.random() * 1250;
+    nextShowTimer = setTimeout(function () {
+      if (!showEnabled) return;
+      const r = Math.random();
+      const burstCount = r < 0.62 ? 1 : (r < 0.89 ? 2 : 3);
+      for (let i = 0; i < burstCount; i++) {
+        setTimeout(function () {
+          if (!showEnabled) return;
+          const rx = width * (0.14 + Math.random() * 0.72);
+          const ry = height * (0.18 + Math.random() * 0.34);
+          launchFirework(rx, ry);
+        }, i * (180 + Math.random() * 180));
+      }
+      scheduleNextShowLaunch();
+    }, delayMs);
   }
 
   // 同时兼容手机多点触控与桌面端鼠标左键点击
@@ -1970,6 +1989,23 @@
     syncBgmPlayback();
   });
 
+  showToggleEl.addEventListener('click', function (e) {
+    e.stopPropagation();
+    showEnabled = !showEnabled;
+    showToggleEl.textContent = showEnabled ? '🎆 表演: 开' : '🎆 表演: 关';
+    showToggleEl.classList.toggle('active', showEnabled);
+    if (showEnabled) {
+      // 立即先点燃一发，再进入随机表演节奏
+      const rx = width * (0.2 + Math.random() * 0.6);
+      const ry = height * (0.2 + Math.random() * 0.28);
+      launchFirework(rx, ry);
+      scheduleNextShowLaunch();
+    } else if (nextShowTimer) {
+      clearTimeout(nextShowTimer);
+      nextShowTimer = null;
+    }
+  });
+
   // ============================================================================
   // 主物理与 GPU 渲染循环
   // ============================================================================
@@ -1997,8 +2033,6 @@
           // 柔和的冲击波微震，近处略明显、远处极其克制
           const shock = Math.max(0.14, Math.min(0.42, 165 / Math.max(160, ev.distMeters)));
           addCameraShake(shock);
-          telemetryEl.textContent =
-            `${ev.chemLabel} · ${ev.shellLabel} | 轰隆！声波到达（晚到 ${ev.totalDelaySec.toFixed(2)}s · 距离 ≈${ev.distMeters}m）`;
         }
         pendingAcoustics.splice(i, 1);
       }

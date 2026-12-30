@@ -6,26 +6,21 @@
   <meta name="theme-color" content="#020617" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>HDR 物理烟花 - 互动小游戏</title>
+  <title>仿真烟火</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
   <canvas id="fireworksCanvas"></canvas>
 
   <div class="hud">
-    <div class="hud-left">
-      <div class="pill counter" id="counter">🎆 0</div>
-      <div class="pill telemetry" id="telemetry">等待发射 · 物理阻力 + HDR 16x + 泛光 + 声速延迟</div>
-    </div>
-    <div class="hud-right">
-      <button class="pill ctrl-btn" id="skyToggle" type="button" title="切换夜空背景">🌌 天空: 深邃蓝</button>
-      <button class="pill ctrl-btn" id="bgmToggle" type="button" title="切换节日背景音乐">🎵 音乐: 开</button>
-      <button class="pill ctrl-btn" id="bloomToggle" type="button" title="切换 HDR 泛光 (Bloom)">✨ 泛光: 开</button>
-      <button class="pill ctrl-btn" id="soundToggle" type="button" title="切换雷鸣音效">🔊 音效: 开</button>
-    </div>
+    <button class="pill ctrl-btn" id="showToggle" type="button" title="自动随机燃放烟花表演">🎆 表演: 关</button>
+    <button class="pill ctrl-btn" id="skyToggle" type="button" title="切换夜空背景">🌌 天空: 深邃蓝</button>
+    <button class="pill ctrl-btn" id="bgmToggle" type="button" title="切换节日背景音乐">🎵 音乐: 开</button>
+    <button class="pill ctrl-btn" id="bloomToggle" type="button" title="切换 HDR 泛光 (Bloom)">✨ 泛光: 开</button>
+    <button class="pill ctrl-btn" id="soundToggle" type="button" title="切换雷鸣音效">🔊 音效: 开</button>
   </div>
 
-  <div class="hint" id="hint">点击屏幕，发射 HDR 物理烟花</div>
+  <div class="hint" id="hint">点击屏幕，点燃仿真烟火</div>
 
   <script src="js/fireworks.js"></script>
 </body>

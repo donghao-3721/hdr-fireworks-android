@@ -11,11 +11,30 @@ android {
         applicationId = "com.lidonghao.hdrfireworks"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
+    }
+
+    signingConfigs {
+        val ksFile = file("fireworks_signing.p12")
+        if (ksFile.exists()) {
+            create("fixedDebug") {
+                storeFile = ksFile
+                storeType = "PKCS12"
+                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "fireworks123456"
+                keyAlias = "fireworkskey"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD") ?: "fireworks123456"
+            }
+        }
     }
 
     buildTypes {
+        getByName("debug") {
+            val fixed = signingConfigs.findByName("fixedDebug")
+            if (fixed != null) {
+                signingConfig = fixed
+            }
+        }
         release {
             isMinifyEnabled = false
         }
